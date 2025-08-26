@@ -1,41 +1,58 @@
-import TableSearch from "@/components/TableSearch";
-import Pagination from "@/components/Pagination";
-import Table from "@/components/Table";
-import Image from "next/image";
-import { getAllUsers } from "@/lib/api";
+// src/app/(dashboard)/admin/page.tsx
+import UserCard from "@/components/UserCard";
+import RoomCard from "@/components/RoomCard";
+import RepairCard from "@/components/RepairCard";
+import EventCalendar from "@/components/EventCalendar";
+import Announcements from "@/components/Announcements";
+import { getAllUsers, getAllRooms, getAllRepairs } from "@/lib/api"; // <--- แก้ไขตรงนี้: เปลี่ยน getAllRepairLists เป็น getAllRepairs
 
-const UserPage = async () => {
-    const users =await getAllUsers();//ดึงข้อมูลผู้่ใช่่้
+const AdminPage = async () => {
+  // --- 1. ดึงและประมวลผลข้อมูลผู้เช่า (Users) ---
+  const users = await getAllUsers();
+  const totalTenants = users ? users.length : 0;
+  console.log("Dashboard Data - Users:", { fetched: users, total: totalTenants });
 
-    // Console log
-    console.log("UserPage - Fetched Users:",users);
+  // --- 2. ดึงและประมวลผลข้อมูลห้องพัก (Rooms) ---
+  let availableRooms = 0;
+  let occupiedRooms = 0;
+  const rooms = await getAllRooms(); 
+  if (rooms) {
+    // สมมติว่า "0" คือว่าง, ค่าอื่นๆ คือไม่ว่าง
+    availableRooms = rooms.filter(room => room.room_status === "0").length;
+    occupiedRooms = rooms.filter(room => room.room_status !== "0").length;
+    console.log("Dashboard Data - Rooms:", { fetched: rooms, available: availableRooms, occupied: occupiedRooms });
+  } else {
+    console.error("Dashboard Data - Rooms: Failed to fetch or rooms data is null.");
+  }
 
-    return (
-        <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
-            {/*TOP*/}
-            <div className="flex items-center justify-between">
-                <h1 className="hidden md:block text-lg font-semibold">All Users</h1>
-                <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
-                    <TableSearch/>
-                    <div className="flex items-center gap-4 self-end">
-                        <button className="w-8 h-8 flex items-center justify-center rounded-full bg-lamaYellow">
-                            <Image src="/filter.png" alt="" width={14} height={14}/>
-                        </button>
-                        <button className="w-8 h-8 flex items-center justify-center rounded-full bg-lamaYellow">
-                            <Image src="/sort.png" alt="" width={14} height={14}/>
-                        </button>
-                        <button className="w-8 h-8 flex items-center justify-center rounded-full bg-lamaYellow">
-                            <Image src="/plus.png" alt="" width={14} height={14}/>
-                        </button>
-                    </div>
-                </div>
-            </div>
-            {/*LIST*/}
-            <Table initialUsers={users || []}/>
-            {/*PAGINATION*/}
-                <Pagination/>
+  // --- 3. ดึงและประมวลผลข้อมูลรายการซ่อม (Repair Lists) ---
+  const repairLists = await getAllRepairs(); // <--- แก้ไขตรงนี้: เปลี่ยน getAllRepairLists() เป็น getAllRepairs()
+  const totalRepairRequests = repairLists ? repairLists.length : 0;
+  console.log("Dashboard Data - Repair Requests:", { fetched: repairLists, total: totalRepairRequests });
+
+  // --- Render UI ---
+  return (
+    <div className="p-4 flex gap-4 flex-col md:flex-row">
+      {/* LEFT Section: Contains Cards and Chart */}
+      <div className="w-full lg:w-2/3">
+        {/* Metric Cards Section */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-4">
+          <UserCard type="ผู้เช่าทั้งหมด" count={totalTenants}/>
+          <RoomCard type="ห้องว่าง" count={availableRooms}/>
+          <RoomCard type="ห้องไม่ว่าง" count={occupiedRooms}/>
+          <RepairCard type="รายการซ่อม" count={totalRepairRequests}/>
         </div>
-    )
+
+        
+      </div>
+
+      {/* RIGHT Section: Contains Calendar and Announcements */}
+      <div className="w-full lg:w-1/3 flex flex-col gap-8">
+        <EventCalendar/>
+        <Announcements/>
+      </div>
+    </div>
+  )
 }
 
-export default UserPage
+export default AdminPage;

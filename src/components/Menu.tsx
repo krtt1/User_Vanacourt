@@ -5,13 +5,9 @@ const menuItems = [
   {
     title: "MENU",
     items: [
-      { icon: "/dashboard.png", label: "Dashboard", href: "/admin" },
-      { icon: "/payment.png", label: "Payments", href: "/payment" },
-      { icon: "/payment.png", label: "Stay Management", href: "/stay" },
-      { icon: "/student.png", label: "User", href: "/user" },
+      { icon: "/dashboard.png", label: "Dashboard", href: "/user" },
+      { icon: "/payment.png", label: "Payments", href: "/payment" }, 
       { icon: "/repairs.png", label: "Repairs", href: "/repairs" },
-      { icon: "/income.png", label: "Income and Expenses", href: "/finance" },
-      { icon: "/room.png", label: "Room", href: "/room" },
       { icon: "/announcement.png", label: "Announcements", href: "/notifications" },
     ],
   },
