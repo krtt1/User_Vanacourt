@@ -1,4 +1,3 @@
-// src/components/NotificationList.tsx
 "use client";
 
 import { useState, useEffect } from "react";
@@ -52,41 +51,46 @@ const NotificationList = ({ userId, adminId }: Props) => {
 
   return (
     <div className="space-y-4">
-      {notifications.map(notif => (
-        <div
-          key={notif.notification_id}
-          className={`p-4 border rounded-lg shadow-sm flex flex-col md:flex-row md:justify-between transition transform hover:-translate-y-1 hover:shadow-md
-            ${notif.read_status ? "bg-white" : "bg-blue-50"}`}
-        >
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-white font-bold text-sm">
-              {notif.user?.user_name?.[0] || notif.admin?.admin_name?.[0] || "S"}
-            </div>
+      {notifications.map(notif => {
+        const displayName = notif.user_name || notif.admin_name || "System";
+        const initial = displayName[0].toUpperCase();
 
-            <div className="flex-1">
-              <div className="flex items-center justify-between">
-                <p className="font-semibold">{notif.user?.user_name || notif.admin?.admin_name || "System"}</p>
-                <p className="text-xs text-gray-400">
-                  {formatDistanceToNow(parseISO(notif.created_at), { addSuffix: true })}
-                </p>
+        return (
+          <div
+            key={notif.notification_id}
+            className={`p-4 border rounded-lg shadow-sm flex flex-col md:flex-row md:justify-between transition transform hover:-translate-y-1 hover:shadow-md
+              ${notif.read_status ? "bg-white" : "bg-blue-50"}`}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-white font-bold text-sm">
+                {initial}
               </div>
-              <p className="mt-1 font-medium">{notif.title}</p>
-              <p className="mt-1 text-gray-600 text-sm">{notif.message}</p>
-            </div>
-          </div>
 
-          {!notif.read_status && (
-            <div className="mt-2 md:mt-0 md:ml-4 flex-shrink-0">
-              <button
-                onClick={() => handleMarkAsRead(notif.notification_id)}
-                className="bg-blue-500 hover:bg-blue-600 text-white text-xs px-3 py-1 rounded"
-              >
-                อ่านแล้ว
-              </button>
+              <div className="flex-1">
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold">{displayName}</p>
+                  <p className="text-xs text-gray-400">
+                    {formatDistanceToNow(parseISO(notif.created_at), { addSuffix: true })}
+                  </p>
+                </div>
+                <p className="mt-1 font-medium">{notif.title}</p>
+                <p className="mt-1 text-gray-600 text-sm">{notif.message}</p>
+              </div>
             </div>
-          )}
-        </div>
-      ))}
+
+            {!notif.read_status && (
+              <div className="mt-2 md:mt-0 md:ml-4 flex-shrink-0">
+                <button
+                  onClick={() => handleMarkAsRead(notif.notification_id)}
+                  className="bg-blue-500 hover:bg-blue-600 text-white text-xs px-3 py-1 rounded"
+                >
+                  อ่านแล้ว
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 };

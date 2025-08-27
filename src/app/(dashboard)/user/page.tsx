@@ -1,58 +1,79 @@
-// src/app/(dashboard)/admin/page.tsx
-import UserCard from "@/components/UserCard";
-import RoomCard from "@/components/RoomCard";
-import RepairCard from "@/components/RepairCard";
+"use client";
+
+import { useEffect, useState } from "react";
+import MetricCard from "@/components/MetricCard"; // สำหรับยอดค้างชำระ, รายการซ่อม, การแจ้งเตือน
 import EventCalendar from "@/components/EventCalendar";
 import Announcements from "@/components/Announcements";
-import { getAllUsers, getAllRooms, getAllRepairs } from "@/lib/api"; // <--- แก้ไขตรงนี้: เปลี่ยน getAllRepairLists เป็น getAllRepairs
+import { decodeJWT } from "@/lib/auth";
+import { getUserStay, getAllPayments, getRepairsByUser, getNotifications } from "@/lib/api";
+import { PaymentStatus } from "@/types/payment";
 
-const AdminPage = async () => {
-  // --- 1. ดึงและประมวลผลข้อมูลผู้เช่า (Users) ---
-  const users = await getAllUsers();
-  const totalTenants = users ? users.length : 0;
-  console.log("Dashboard Data - Users:", { fetched: users, total: totalTenants });
+const UserDashboard = () => {
+  const [userId, setUserId] = useState<string | null>(null);
+  const [roomNum, setRoomNum] = useState<string>("...");
+  const [dueAmount, setDueAmount] = useState<number>(0);
+  const [pendingRepairs, setPendingRepairs] = useState<number>(0);
+  const [notifications, setNotifications] = useState<number>(0);
 
-  // --- 2. ดึงและประมวลผลข้อมูลห้องพัก (Rooms) ---
-  let availableRooms = 0;
-  let occupiedRooms = 0;
-  const rooms = await getAllRooms(); 
-  if (rooms) {
-    // สมมติว่า "0" คือว่าง, ค่าอื่นๆ คือไม่ว่าง
-    availableRooms = rooms.filter(room => room.room_status === "0").length;
-    occupiedRooms = rooms.filter(room => room.room_status !== "0").length;
-    console.log("Dashboard Data - Rooms:", { fetched: rooms, available: availableRooms, occupied: occupiedRooms });
-  } else {
-    console.error("Dashboard Data - Rooms: Failed to fetch or rooms data is null.");
-  }
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    const decoded = decodeJWT(token);
+    if (!decoded?.user_id) return;
+    setUserId(decoded.user_id);
+  }, []);
 
-  // --- 3. ดึงและประมวลผลข้อมูลรายการซ่อม (Repair Lists) ---
-  const repairLists = await getAllRepairs(); // <--- แก้ไขตรงนี้: เปลี่ยน getAllRepairLists() เป็น getAllRepairs()
-  const totalRepairRequests = repairLists ? repairLists.length : 0;
-  console.log("Dashboard Data - Repair Requests:", { fetched: repairLists, total: totalRepairRequests });
+  useEffect(() => {
+    if (!userId) return;
 
-  // --- Render UI ---
+    const fetchData = async () => {
+      try {
+        // ห้องของ user
+        const stay = await getUserStay(userId);
+        setRoomNum(stay.room_num || "ไม่พบข้อมูล");
+
+        // ยอดค้างชำระ
+        const payments = await getAllPayments();
+        const userPayments = payments.filter(
+          p => p.user_id === userId && Number(p.status ?? 0) === PaymentStatus.Pending
+        );
+        setDueAmount(userPayments.reduce((sum, p) => sum + Number(p.payment_total ?? 0), 0));
+
+        // รายการซ่อมรอดำเนินการ
+        const repairs = await getRepairsByUser(userId);
+        setPendingRepairs(repairs.filter(r => r.repair_status === "pending").length);
+
+        // การแจ้งเตือน
+        const notifs = await getNotifications(userId);
+        setNotifications(notifs.filter(n => !n.read_status).length);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+
+    fetchData();
+  }, [userId]);
+
   return (
     <div className="p-4 flex gap-4 flex-col md:flex-row">
-      {/* LEFT Section: Contains Cards and Chart */}
+      {/* LEFT Section: Metric Cards */}
       <div className="w-full lg:w-2/3">
-        {/* Metric Cards Section */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-4">
-          <UserCard type="ผู้เช่าทั้งหมด" count={totalTenants}/>
-          <RoomCard type="ห้องว่าง" count={availableRooms}/>
-          <RoomCard type="ห้องไม่ว่าง" count={occupiedRooms}/>
-          <RepairCard type="รายการซ่อม" count={totalRepairRequests}/>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <MetricCard type="ห้องของคุณ" value={roomNum} index={0} />
+          <MetricCard type="ยอดค้างชำระ" value={`${dueAmount.toLocaleString()}฿`} index={1} />
+          <MetricCard type="รายการซ่อมรอดำเนินการ" value={pendingRepairs} index={2} />
+          <MetricCard type="การแจ้งเตือน" value={notifications} index={3} />
         </div>
-
-        
       </div>
 
-      {/* RIGHT Section: Contains Calendar and Announcements */}
+      {/* RIGHT Section: Calendar / Announcements */}
       <div className="w-full lg:w-1/3 flex flex-col gap-8">
-        <EventCalendar/>
-        <Announcements/>
+        <EventCalendar />
+        {/* ส่ง userId เข้าไปให้ Announcements */}
+        {userId && <Announcements userId={userId} />}
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default AdminPage;
+export default UserDashboard;

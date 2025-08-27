@@ -1,6 +1,6 @@
 // src/lib/api.ts
 import { RepairItem, RepairFormData, RepairlistItem } from "@/types/repair";
-import { Stay, StayFormData, BillType, PaymentData, PaymentStatus } from "@/types/payment";
+import { Stay,  BillType, PaymentData, PaymentStatus } from "@/types/payment";
 import { NotificationItem, NotificationPayload } from "@/types/notification";
 
 const BASE_URL = "http://localhost:5000";
@@ -157,6 +157,24 @@ export async function getAllRepairlists(): Promise<RepairlistItem[]> {
   }));
 }
 
+// ==================== USER STAY ====================
+export async function getUserStay(userId: string): Promise<{ stay_id: string; room_num: string }> {
+  if (!userId) throw new Error("ไม่พบ userId");
+
+  // เรียก API backend ของคุณที่ดึง stay ของ user
+  const data = await handleFetch(`${BASE_URL}/stays/getuser/${userId}`, { cache: "no-store" });
+
+  if (!data || !data.stay_id) {
+    throw new Error("ไม่พบ stay ของผู้ใช้");
+  }
+
+  return {
+    stay_id: data.stay_id,
+    room_num: data.room_num ?? "ไม่พบเลขห้อง",
+  };
+}
+
+
 // ==================== STAY ====================
 export async function getAllStays(): Promise<Stay[]> {
   const data: Stay[] = await handleFetch(`${BASE_URL}/stays/getall`, { cache: "no-store" });
@@ -228,16 +246,60 @@ export async function getAllPaymentSlips() {
 
 // ==================== NOTIFICATION ====================
 export async function getNotifications(userId?: string, adminId?: string): Promise<NotificationItem[]> {
-  let url = `${NOTIF_BASE}/getall`;
-  const params: any = {};
-  if (userId || adminId) {
-    url = `${NOTIF_BASE}/user-or-admin`;
-    if (userId) params.user_id = userId;
-    if (adminId) params.admin_id = adminId;
+  try {
+    let notifications: NotificationItem[] = [];
+
+    // ---------------- User ----------------
+    if (userId) {
+      // 1. ดึง stay ของ user
+      const stay = await getUserStay(userId);
+      const stayId = stay.stay_id;
+
+      // 2. ดึง NotificationRepair ทั้งหมด แล้ว filter ด้วย stay_id
+      const allRepairNotifs: NotificationItem[] = await handleFetch(`${BASE_URL}/notificationrepairs/getall`, { cache: "no-store" });
+      const repairNotifs = allRepairNotifs
+        .filter(n => n.user_id === stayId || n.room_num === stay.room_num) // ถ้า backend ไม่เก็บ user_id ใช้ room_num หรือ stay_id
+        .map(n => ({
+          ...n,
+          read_status: n.read_status ?? false,
+          room_num: stay.room_num,
+        }));
+
+      // 3. ดึง notification ปกติจาก admin (บิล)
+      const generalNotifs: NotificationItem[] = await handleFetch(`${BASE_URL}/notifications/user/${userId}`, { cache: "no-store" });
+
+      notifications = [...repairNotifs, ...generalNotifs];
+    }
+
+    // ---------------- Admin ----------------
+    else if (adminId) {
+      const repairNotifs: NotificationItem[] = await handleFetch(`${BASE_URL}/notificationrepairs/user-or-admin?admin_id=${adminId}`, { cache: "no-store" });
+      notifications = repairNotifs.map(n => ({
+        ...n,
+        read_status: n.read_status ?? false,
+      }));
+    }
+
+    // ---------------- Map field ให้ตรงกัน ----------------
+    const mapped = notifications.map(n => ({
+      notification_id: n.notification_id,
+      user_id: n.user_id,
+      admin_id: n.admin_id,
+      title: n.title,
+      message: n.message,
+      read_status: n.read_status ?? n.is_read ?? false, // map is_read
+      created_at: n.created_at,
+      admin_name: n.admin_name || n.admin?.admin_name || "",
+      user_name: n.user_name || n.user?.user_name || "",
+      room_num: n.room_num,
+    }));
+
+    // Sort ใหม่ล่าสุดก่อน
+    return mapped.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  } catch (err: any) {
+    console.error("Error fetching notifications:", err);
+    return [];
   }
-  const query = new URLSearchParams(params).toString();
-  const finalUrl = query ? `${url}?${query}` : url;
-  return handleFetch<NotificationItem[]>(finalUrl, { cache: "no-store" });
 }
 
 export async function markNotificationAsRead(notificationId: string) {
