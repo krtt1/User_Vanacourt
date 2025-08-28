@@ -15,6 +15,8 @@ const thaiToEngStatus: { [key: string]: string } = {
   "ซ่อมแล้ว": "completed"
 };
 
+const DEFAULT_ADMIN_ID = "5779bb7e-5b77-4f0f-905b-4bde758059bf"; // admin default
+
 const RepairsTableUser = () => {
   const [repairs, setRepairs] = useState<RepairItem[]>([]);
   const [repairlists, setRepairlists] = useState<RepairlistItem[]>([]);
@@ -26,6 +28,7 @@ const RepairsTableUser = () => {
 
   const [formData, setFormData] = useState<RepairFormData>({
     stay_id: "",
+    admin_id: DEFAULT_ADMIN_ID,
     repairlist_id: 0,
     status: "pending",
     reported_date: new Date().toISOString().split("T")[0],
@@ -55,7 +58,11 @@ const RepairsTableUser = () => {
     const fetchData = async () => {
       try {
         const stay = await getUserStay(userId);
-        setFormData(prev => ({ ...prev, stay_id: stay.stay_id }));
+        setFormData(prev => ({
+          ...prev,
+          stay_id: stay.stay_id,
+          admin_id: DEFAULT_ADMIN_ID, // ตั้ง admin default
+        }));
         setRoomNum(stay.room_num ?? "");
 
         const dataRepairlists = await getAllRepairlists();
@@ -95,6 +102,7 @@ const RepairsTableUser = () => {
       repairlist_id: 0,
       status: "pending",
       reported_date: new Date().toISOString().split("T")[0],
+      admin_id: DEFAULT_ADMIN_ID,
     }));
     setEditingRepair(null);
   };
@@ -112,6 +120,7 @@ const RepairsTableUser = () => {
 
     const payload = {
       stay_id: formData.stay_id,
+      admin_id: formData.admin_id, // ส่ง admin_id
       repairlist_id: String(formData.repairlist_id),
       repair_status: formData.status,
       repair_date: new Date(formData.reported_date).toISOString(),
@@ -139,6 +148,7 @@ const RepairsTableUser = () => {
     setEditingRepair(item);
     setFormData({
       stay_id: item.stay_id || "",
+      admin_id: item.admin_name ? DEFAULT_ADMIN_ID : DEFAULT_ADMIN_ID, // ยังคงใช้ default
       repairlist_id: item.repairlist?.repairlist_id || 0,
       status: statusValue,
       reported_date: item.repair_date?.split("T")[0] || new Date().toISOString().split("T")[0],

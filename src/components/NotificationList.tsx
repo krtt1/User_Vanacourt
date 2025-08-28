@@ -16,13 +16,16 @@ const NotificationList = ({ userId, adminId }: Props) => {
   const [error, setError] = useState<string | null>(null);
 
   const fetchNotifications = async () => {
+    if (!userId && !adminId) return;
     setLoading(true);
     setError(null);
+
     try {
       const data = await getNotifications(userId, adminId);
       setNotifications(data);
+      console.log("Fetched notifications:", data);
     } catch (err: any) {
-      console.error(err);
+      console.error("Fetch Notifications error:", err);
       setError(err.message || "ไม่สามารถดึง Notification ได้");
     } finally {
       setLoading(false);
@@ -33,9 +36,9 @@ const NotificationList = ({ userId, adminId }: Props) => {
     fetchNotifications();
   }, [userId, adminId]);
 
-  const handleMarkAsRead = async (id: string) => {
+  const handleMarkAsRead = async (id: string, type: "repair" | "admin") => {
     try {
-      await markNotificationAsRead(id);
+      await markNotificationAsRead(id, type);
       setNotifications(prev =>
         prev.map(n => n.notification_id === id ? { ...n, read_status: true } : n)
       );
@@ -52,8 +55,12 @@ const NotificationList = ({ userId, adminId }: Props) => {
   return (
     <div className="space-y-4">
       {notifications.map(notif => {
-        const displayName = notif.user_name || notif.admin_name || "System";
+        // ใช้ user?.user_name และ admin?.admin_name
+        const displayName = notif.user?.user_name || notif.admin?.admin_name || "System";
         const initial = displayName[0].toUpperCase();
+
+        // กำหนด type label จาก admin_id หรือ user_id
+        const typeLabel = notif.admin_id ? "Admin" : "แจ้งซ่อม";
 
         return (
           <div
@@ -62,26 +69,32 @@ const NotificationList = ({ userId, adminId }: Props) => {
               ${notif.read_status ? "bg-white" : "bg-blue-50"}`}
           >
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-white font-bold text-sm">
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm
+                  ${notif.admin_id ? "bg-green-500" : "bg-yellow-500"}`}>
                 {initial}
               </div>
 
               <div className="flex-1">
                 <div className="flex items-center justify-between">
-                  <p className="font-semibold">{displayName}</p>
+                  <p className="font-semibold">
+                    {displayName} <span className="text-xs text-gray-400 ml-2">[{typeLabel}]</span>
+                  </p>
                   <p className="text-xs text-gray-400">
                     {formatDistanceToNow(parseISO(notif.created_at), { addSuffix: true })}
                   </p>
                 </div>
                 <p className="mt-1 font-medium">{notif.title}</p>
                 <p className="mt-1 text-gray-600 text-sm">{notif.message}</p>
+                {notif.room_num && (
+                  <p className="mt-1 text-gray-500 text-xs">ห้อง: {notif.room_num}</p>
+                )}
               </div>
             </div>
 
             {!notif.read_status && (
               <div className="mt-2 md:mt-0 md:ml-4 flex-shrink-0">
                 <button
-                  onClick={() => handleMarkAsRead(notif.notification_id)}
+                  onClick={() => handleMarkAsRead(notif.notification_id, notif.admin_id ? "admin" : "repair")}
                   className="bg-blue-500 hover:bg-blue-600 text-white text-xs px-3 py-1 rounded"
                 >
                   อ่านแล้ว

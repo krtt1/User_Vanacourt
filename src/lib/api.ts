@@ -4,7 +4,9 @@ import { Stay,  BillType, PaymentData, PaymentStatus } from "@/types/payment";
 import { NotificationItem, NotificationPayload } from "@/types/notification";
 
 const BASE_URL = "http://localhost:5000";
-const NOTIF_BASE = `${BASE_URL}/notificationrepairs`;
+const NOTIF_REPAIR_BASE = `${BASE_URL}/notificationrepairs`;
+const NOTIF_BASE = `${BASE_URL}/notifications`; // สำหรับ Notification จาก admin
+
 
 // -------------------- Helper --------------------
 async function handleFetch<T>(url: string, options?: RequestInit): Promise<T> {
@@ -245,71 +247,57 @@ export async function getAllPaymentSlips() {
 }
 
 // ==================== NOTIFICATION ====================
+async function getNotificationRepairs(userId?: string, adminId?: string): Promise<NotificationItem[]> {
+  if (!userId && !adminId) return [];
+  const params = new URLSearchParams();
+  if (userId) params.append("user_id", userId);
+  if (adminId) params.append("admin_id", adminId);
+
+  const data = await handleFetch<NotificationItem[]>(
+    `${NOTIF_REPAIR_BASE}/user-or-admin?${params.toString()}`
+  );
+
+  // เพิ่ม type เพื่อ frontend ใช้แยก icon/label
+  return data.map(n => ({ ...n, type: "repair" }));
+}
+
+async function getNotificationsFromAdmin(userId?: string): Promise<NotificationItem[]> {
+  if (!userId) return [];
+  const data = await handleFetch<NotificationItem[]>(`${NOTIF_BASE}/user/${userId}`);
+  return data.map(n => ({ ...n, type: "admin" }));
+}
+
+// ดึง notification ทั้งหมด (รวม repair + admin)
 export async function getNotifications(userId?: string, adminId?: string): Promise<NotificationItem[]> {
-  try {
-    let notifications: NotificationItem[] = [];
+  const [repairs, admins] = await Promise.all([
+    getNotificationRepairs(userId, adminId),
+    getNotificationsFromAdmin(userId)
+  ]);
 
-    // ---------------- User ----------------
-    if (userId) {
-      // 1. ดึง stay ของ user
-      const stay = await getUserStay(userId);
-      const stayId = stay.stay_id;
+  const allNotifs = [...repairs, ...admins];
+  allNotifs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  return allNotifs;
+}
 
-      // 2. ดึง NotificationRepair ทั้งหมด แล้ว filter ด้วย stay_id
-      const allRepairNotifs: NotificationItem[] = await handleFetch(`${BASE_URL}/notificationrepairs/getall`, { cache: "no-store" });
-      const repairNotifs = allRepairNotifs
-        .filter(n => n.user_id === stayId || n.room_num === stay.room_num) // ถ้า backend ไม่เก็บ user_id ใช้ room_num หรือ stay_id
-        .map(n => ({
-          ...n,
-          read_status: n.read_status ?? false,
-          room_num: stay.room_num,
-        }));
-
-      // 3. ดึง notification ปกติจาก admin (บิล)
-      const generalNotifs: NotificationItem[] = await handleFetch(`${BASE_URL}/notifications/user/${userId}`, { cache: "no-store" });
-
-      notifications = [...repairNotifs, ...generalNotifs];
-    }
-
-    // ---------------- Admin ----------------
-    else if (adminId) {
-      const repairNotifs: NotificationItem[] = await handleFetch(`${BASE_URL}/notificationrepairs/user-or-admin?admin_id=${adminId}`, { cache: "no-store" });
-      notifications = repairNotifs.map(n => ({
-        ...n,
-        read_status: n.read_status ?? false,
-      }));
-    }
-
-    // ---------------- Map field ให้ตรงกัน ----------------
-    const mapped = notifications.map(n => ({
-      notification_id: n.notification_id,
-      user_id: n.user_id,
-      admin_id: n.admin_id,
-      title: n.title,
-      message: n.message,
-      read_status: n.read_status ?? n.is_read ?? false, // map is_read
-      created_at: n.created_at,
-      admin_name: n.admin_name || n.admin?.admin_name || "",
-      user_name: n.user_name || n.user?.user_name || "",
-      room_num: n.room_num,
-    }));
-
-    // Sort ใหม่ล่าสุดก่อน
-    return mapped.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  } catch (err: any) {
-    console.error("Error fetching notifications:", err);
-    return [];
+// mark as read
+export async function markNotificationAsRead(id: string, type: "repair" | "admin") {
+  const base = type === "repair" ? NOTIF_REPAIR_BASE : NOTIF_BASE;
+  const res = await fetch(`${base}/${id}/read`, { method: "PATCH" });
+  if (!res.ok) {
+    const text = await res.text();
+    console.error("markNotificationAsRead failed:", res.status, text);
+    throw new Error("ไม่สามารถ mark as read ได้");
   }
+  return res.json();
 }
 
-export async function markNotificationAsRead(notificationId: string) {
-  return handleFetch(`${NOTIF_BASE}/${notificationId}/read`, { method: "PATCH" });
-}
-
+// create notification (จาก admin)
 export async function createNotification(payload: NotificationPayload) {
-  return handleFetch(`${NOTIF_BASE}`, {
+  const res = await fetch(`${NOTIF_BASE}/create`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  if (!res.ok) throw new Error("สร้าง Notification ไม่สำเร็จ");
+  return res.json();
 }
