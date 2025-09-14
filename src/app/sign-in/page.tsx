@@ -42,7 +42,7 @@ const LoginPage = () => {
         }
       }
 
-      router.push("/repairs");
+      router.push("/user");
     } catch (err: any) {
       setError(err.message || "เกิดข้อผิดพลาด");
     } finally {

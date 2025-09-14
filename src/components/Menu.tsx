@@ -14,7 +14,7 @@ const menuItems = [
   {
     title: "OTHER",
     items: [
-      { icon: "/setting.png", label: "Settings", href: "/settings" },
+      
       { icon: "/logout.png", label: "Logout", href: "/sign-in" },
     ],
   },

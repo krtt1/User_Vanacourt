@@ -246,52 +246,77 @@ export async function getAllPaymentSlips() {
   return handleFetch(`${BASE_URL}/payment-slips`);
 }
 
-// ==================== NOTIFICATION ====================
-async function getNotificationRepairs(userId?: string, adminId?: string): Promise<NotificationItem[]> {
+// ==================== NotificationRepair ====================
+export async function getNotificationRepairs(userId?: string, adminId?: string): Promise<NotificationItem[]> {
   if (!userId && !adminId) return [];
   const params = new URLSearchParams();
   if (userId) params.append("user_id", userId);
   if (adminId) params.append("admin_id", adminId);
 
-  const data = await handleFetch<NotificationItem[]>(
-    `${NOTIF_REPAIR_BASE}/user-or-admin?${params.toString()}`
-  );
+  const data: any[] = await handleFetch(`${NOTIF_REPAIR_BASE}/user-or-admin?${params.toString()}`);
 
-  // เพิ่ม type เพื่อ frontend ใช้แยก icon/label
-  return data.map(n => ({ ...n, type: "repair" }));
+  // map ให้ uniform field notification_id
+  return data.map(n => ({
+    ...n,
+    type: "repair",
+    notification_id: n.notificationrepair_id, // backend ใช้ notificationrepair_id เป็น PK
+  }));
 }
 
-async function getNotificationsFromAdmin(userId?: string): Promise<NotificationItem[]> {
+// ==================== Admin Notification ====================
+export async function getNotificationsFromAdmin(userId?: string): Promise<NotificationItem[]> {
   if (!userId) return [];
-  const data = await handleFetch<NotificationItem[]>(`${NOTIF_BASE}/user/${userId}`);
-  return data.map(n => ({ ...n, type: "admin" }));
+  const data: any[] = await handleFetch(`${NOTIF_BASE}/user/${userId}`);
+  return data.map(n => ({
+    ...n,
+    type: "admin",
+    notification_id: n.notification_id,
+  }));
 }
 
-// ดึง notification ทั้งหมด (รวม repair + admin)
+
+// ==================== ดึง notification ทั้งหมด ====================
 export async function getNotifications(userId?: string, adminId?: string): Promise<NotificationItem[]> {
   const [repairs, admins] = await Promise.all([
     getNotificationRepairs(userId, adminId),
-    getNotificationsFromAdmin(userId)
+    getNotificationsFromAdmin(userId),
   ]);
 
-  const allNotifs = [...repairs, ...admins];
+  // map Admin notification ให้เหมือน NotificationRepair
+  const adminMapped = admins.map(n => ({
+    ...n,
+    read_status: (n as any).is_read ?? false, // map is_read -> read_status
+  }));
+
+  const allNotifs = [...repairs, ...adminMapped];
   allNotifs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   return allNotifs;
 }
 
-// mark as read
+// ==================== Mark as Read ====================
 export async function markNotificationAsRead(id: string, type: "repair" | "admin") {
+  if (!id) throw new Error("Notification ID ไม่ถูกต้อง");
+
   const base = type === "repair" ? NOTIF_REPAIR_BASE : NOTIF_BASE;
+  console.log("[API] PATCH mark as read:", `${base}/${id}/read`);
+
   const res = await fetch(`${base}/${id}/read`, { method: "PATCH" });
+  const text = await res.text();
+
   if (!res.ok) {
-    const text = await res.text();
-    console.error("markNotificationAsRead failed:", res.status, text);
-    throw new Error("ไม่สามารถ mark as read ได้");
+    let data;
+    try { data = JSON.parse(text); } catch {}
+    throw new Error(data?.error || text || "ไม่สามารถ mark as read ได้");
   }
-  return res.json();
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
-// create notification (จาก admin)
+// ==================== Create Notification (admin) ====================
 export async function createNotification(payload: NotificationPayload) {
   const res = await fetch(`${NOTIF_BASE}/create`, {
     method: "POST",
@@ -300,4 +325,12 @@ export async function createNotification(payload: NotificationPayload) {
   });
   if (!res.ok) throw new Error("สร้าง Notification ไม่สำเร็จ");
   return res.json();
+}
+
+// ดึง user info ตาม ID
+export async function getUserById(userId: string): Promise<User> {
+  if (!userId) throw new Error("ไม่พบ userId");
+
+  const data = await handleFetch<User>(`${BASE_URL}/users/${userId}`, { cache: "no-store" });
+  return data;
 }

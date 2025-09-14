@@ -19,11 +19,14 @@ const NotificationList = ({ userId, adminId }: Props) => {
     if (!userId && !adminId) return;
     setLoading(true);
     setError(null);
-
     try {
       const data = await getNotifications(userId, adminId);
-      setNotifications(data);
-      console.log("Fetched notifications:", data);
+      // map admin is_read -> read_status
+      const mapped = data.map(n => ({
+        ...n,
+        read_status: n.read_status ?? (n as any).is_read ?? false,
+      }));
+      setNotifications(mapped);
     } catch (err: any) {
       console.error("Fetch Notifications error:", err);
       setError(err.message || "ไม่สามารถดึง Notification ได้");
@@ -36,11 +39,20 @@ const NotificationList = ({ userId, adminId }: Props) => {
     fetchNotifications();
   }, [userId, adminId]);
 
-  const handleMarkAsRead = async (id: string, type: "repair" | "admin") => {
+  const handleMarkAsRead = async (notif: NotificationItem) => {
+    if (!notif.notification_id) {
+      setError("Notification ไม่มี ID");
+      return;
+    }
     try {
-      await markNotificationAsRead(id, type);
+      const type = notif.type === "admin" ? "admin" : "repair";
+      await markNotificationAsRead(notif.notification_id, type);
       setNotifications(prev =>
-        prev.map(n => n.notification_id === id ? { ...n, read_status: true } : n)
+        prev.map(n =>
+          n.notification_id === notif.notification_id
+            ? { ...n, read_status: true }
+            : n
+        )
       );
     } catch (err: any) {
       console.error(err);
@@ -55,12 +67,9 @@ const NotificationList = ({ userId, adminId }: Props) => {
   return (
     <div className="space-y-4">
       {notifications.map(notif => {
-        // ใช้ user?.user_name และ admin?.admin_name
-        const displayName = notif.user?.user_name || notif.admin?.admin_name || "System";
+        const displayName = notif.user_name || notif.admin_name || "System";
         const initial = displayName[0].toUpperCase();
-
-        // กำหนด type label จาก admin_id หรือ user_id
-        const typeLabel = notif.admin_id ? "Admin" : "แจ้งซ่อม";
+        const typeLabel = notif.type === "admin" ? "Admin" : "แจ้งซ่อม";
 
         return (
           <div
@@ -70,10 +79,9 @@ const NotificationList = ({ userId, adminId }: Props) => {
           >
             <div className="flex items-start gap-3">
               <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm
-                  ${notif.admin_id ? "bg-green-500" : "bg-yellow-500"}`}>
+                  ${notif.type === "admin" ? "bg-green-500" : "bg-yellow-500"}`}>
                 {initial}
               </div>
-
               <div className="flex-1">
                 <div className="flex items-center justify-between">
                   <p className="font-semibold">
@@ -94,7 +102,7 @@ const NotificationList = ({ userId, adminId }: Props) => {
             {!notif.read_status && (
               <div className="mt-2 md:mt-0 md:ml-4 flex-shrink-0">
                 <button
-                  onClick={() => handleMarkAsRead(notif.notification_id, notif.admin_id ? "admin" : "repair")}
+                  onClick={() => handleMarkAsRead(notif)}
                   className="bg-blue-500 hover:bg-blue-600 text-white text-xs px-3 py-1 rounded"
                 >
                   อ่านแล้ว
